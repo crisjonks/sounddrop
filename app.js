@@ -1,20 +1,22 @@
 (() => {
   "use strict";
 
-  const SYMBOL_SECONDS = 0.024;
+  const SYMBOL_SECONDS = 0.018;
   const TONE_BASE = 900;
   const TONE_STEP = 165;
   const LEADER_HZ = 700;
   const LEADER_SECONDS = 0.6;
   const LEADER_GAP = 0.12;
-  const TRAINING_COUNT = 32;
+  const TRAINING_COUNT = 40;
+  const PILOT_INTERVAL = 256;
+  const PILOT_COUNT = 8;
   const SYNC = [12, 3, 10, 5];
   const HEADER_BYTES = 13;
-  const MAX_IMAGE_BYTES = 100_000;
+  const MAX_IMAGE_BYTES = 40_000;
   const SETTINGS = {
-    quick: { edge: 128, quality: 0.53 },
-    balanced: { edge: 240, quality: 0.62 },
-    clear: { edge: 400, quality: 0.69 }
+    quick: { edge: 128, quality: 0.45 },
+    balanced: { edge: 200, quality: 0.52 },
+    clear: { edge: 320, quality: 0.6 }
   };
   const tones = Array.from({ length: 16 }, (_, i) => TONE_BASE + TONE_STEP * i);
   const $ = (id) => document.getElementById(id);
@@ -100,7 +102,7 @@
     context.drawImage(bitmap, 0, 0, width, height);
     bitmap.close();
     const blob = await blobFromCanvas(canvas, quality);
-    if (blob.size > MAX_IMAGE_BYTES) throw new Error("That image is still too large. Try the Small detail setting.");
+    if (blob.size > MAX_IMAGE_BYTES) throw new Error("This image is too large to send quickly. Choose Small or crop it first.");
     return { blob, width, height };
   }
 
@@ -130,7 +132,9 @@
 
   function estimatedSeconds(payloadBytes) {
     const bytes = HEADER_BYTES + payloadBytes + 4;
-    const symbolCount = TRAINING_COUNT + SYNC.length + bytes * 2;
+    const dataSymbols = bytes * 2;
+    const pilotGroups = Math.floor((dataSymbols - 1) / PILOT_INTERVAL);
+    const symbolCount = TRAINING_COUNT + SYNC.length + dataSymbols + pilotGroups * PILOT_COUNT;
     return 0.25 + LEADER_SECONDS + LEADER_GAP + symbolCount * SYMBOL_SECONDS + 0.05;
   }
 
@@ -183,7 +187,7 @@
     return prepared.blob.arrayBuffer().then((buffer) => {
       imageBytes.set(new Uint8Array(buffer));
       const packet = new Uint8Array(HEADER_BYTES + imageBytes.length + 4);
-      packet.set([0x53, 0x44, 0x31, 0x21, 1], 0); // SD1!, protocol version
+      packet.set([0x53, 0x44, 0x31, 0x21, 2], 0); // SD1!, protocol version 2
       packet[5] = prepared.width & 0xff;
       packet[6] = prepared.width >>> 8;
       packet[7] = prepared.height & 0xff;
@@ -205,13 +209,20 @@
   }
 
   function bytesToNibbles(bytes) {
-    const nibbles = new Uint8Array(TRAINING_COUNT + SYNC.length + bytes.length * 2);
+    const dataCount = bytes.length * 2;
+    const pilotGroups = Math.floor((dataCount - 1) / PILOT_INTERVAL);
+    const nibbles = new Uint8Array(TRAINING_COUNT + SYNC.length + dataCount + pilotGroups * PILOT_COUNT);
     for (let i = 0; i < TRAINING_COUNT; i++) nibbles[i] = i % 2 ? 15 : 0;
     nibbles.set(SYNC, TRAINING_COUNT);
     let cursor = TRAINING_COUNT + SYNC.length;
+    let dataSymbols = 0;
     for (const byte of bytes) {
       nibbles[cursor++] = byte >>> 4;
       nibbles[cursor++] = byte & 0x0f;
+      dataSymbols += 2;
+      if (dataSymbols < dataCount && dataSymbols % PILOT_INTERVAL === 0) {
+        for (let pilot = 0; pilot < PILOT_COUNT; pilot++) nibbles[cursor++] = pilot % 2 ? 15 : 0;
+      }
     }
     return nibbles;
   }
@@ -228,12 +239,13 @@
     refs.sendStateDetail.textContent = `${formatBytes(preparedImage.blob.size)} image data`;
     refs.sendProgress.style.width = "0%";
     refs.sendPercent.textContent = "0%";
+    let context = null;
     try {
+      const AudioCtor = window.AudioContext || window.webkitAudioContext;
+      context = new AudioCtor();
+      await context.resume();
       const packet = await makePacket(preparedImage);
       const nibbles = bytesToNibbles(packet);
-      const AudioCtor = window.AudioContext || window.webkitAudioContext;
-      const context = new AudioCtor();
-      await context.resume();
       const oscillator = context.createOscillator();
       const gain = context.createGain();
       oscillator.type = "sine";
@@ -252,8 +264,8 @@
         oscillator.frequency.setValueAtTime(tones[nibbles[i]], at);
         gain.gain.setValueAtTime(0.0001, at);
         gain.gain.linearRampToValueAtTime(0.62, at + 0.002);
-        gain.gain.setValueAtTime(0.62, at + 0.019);
-        gain.gain.linearRampToValueAtTime(0.0001, at + 0.022);
+        gain.gain.setValueAtTime(0.62, at + 0.015);
+        gain.gain.linearRampToValueAtTime(0.0001, at + 0.017);
         gain.gain.setValueAtTime(0, at + SYMBOL_SECONDS);
       }
       const endsAt = dataAt + nibbles.length * SYMBOL_SECONDS + 0.04;
@@ -268,6 +280,9 @@
     } catch (error) {
       console.error(error);
       await cleanSend();
+      if (context) {
+        try { await context.close(); } catch (_) { /* context may already be closed */ }
+      }
       refs.sendState.classList.add("hidden");
       refs.cancelSend.classList.add("hidden");
       refs.sendButton.disabled = false;
@@ -330,42 +345,46 @@
   }
 
   function leaderPurity(samples, start, count, sampleRate) {
-    let best = 0;
-    let energy = 0;
-    let usedCount = 0;
-    for (const frequency of [660, 680, 700, 720, 740]) {
-      const result = goertzelPower(samples, start, count, frequency, sampleRate);
-      energy = result.energy;
-      usedCount = result.count;
-      const purity = result.energy ? 2 * result.power / (result.count * result.energy) : 0;
-      if (purity > best) best = purity;
-    }
-    const rms = usedCount ? Math.sqrt(energy / usedCount) : 0;
-    return { purity: Math.min(1, best), rms };
+    const result = goertzelPower(samples, start, count, LEADER_HZ, sampleRate);
+    const purity = result.energy ? 2 * result.power / (result.count * result.energy) : 0;
+    const rms = result.count ? Math.sqrt(result.energy / result.count) : 0;
+    return { purity: Math.min(1, purity), rms };
   }
 
-  function findLeader(samples, sampleRate) {
-    const windowSize = Math.round(sampleRate * 0.05);
-    const hop = Math.round(sampleRate * 0.01);
-    const requiredRun = 28; // overlapping windows: about 320 ms of the 600 ms leader
+  function findLeaders(samples, sampleRate) {
+    const windowSize = Math.round(sampleRate * 0.08);
+    const hop = Math.round(sampleRate * 0.04);
+    const requiredRun = 5;
+    const candidates = [];
     let run = 0;
     let runStart = -1;
     let loudestRms = 0;
+    let strongestPurity = 0;
+    let reported = false;
     for (let start = 0; start + windowSize < samples.length; start += hop) {
       const { purity, rms } = leaderPurity(samples, start, windowSize, sampleRate);
-      if (purity > 0.28 && rms > 0.0025) {
+      if (purity > 0.09 && rms > 10) {
         if (!run) {
           runStart = start;
           loudestRms = rms;
-        } else loudestRms = Math.max(loudestRms, rms);
+          strongestPurity = purity;
+          reported = false;
+        } else {
+          loudestRms = Math.max(loudestRms, rms);
+          strongestPurity = Math.max(strongestPurity, purity);
+        }
         run++;
-        if (run >= requiredRun) return { start: runStart / sampleRate, loudestRms };
+        if (run >= requiredRun && !reported) {
+          candidates.push({ start: runStart / sampleRate + windowSize / sampleRate / 2, loudestRms, purity: strongestPurity });
+          reported = true;
+        }
       } else {
         run = 0;
         runStart = -1;
+        reported = false;
       }
     }
-    return null;
+    return candidates.sort((a, b) => b.purity - a.purity).slice(0, 5);
   }
 
   function tonePurity(samples, start, count, frequency, sampleRate) {
@@ -375,8 +394,8 @@
 
   function trainingScore(samples, sampleRate, startTime, period, count) {
     const start = Math.round(startTime * sampleRate);
-    const windowOffset = Math.round(0.004 * sampleRate);
-    const windowSize = Math.round(0.016 * sampleRate);
+    const windowOffset = Math.round(0.003 * sampleRate);
+    const windowSize = Math.round(0.012 * sampleRate);
     let sum = 0;
     for (let i = 0; i < count; i++) {
       const position = start + Math.round(i * period * sampleRate) + windowOffset;
@@ -389,29 +408,40 @@
   function locateTraining(samples, sampleRate, leaderStart) {
     const nominal = leaderStart + LEADER_SECONDS + LEADER_GAP;
     let best = { score: -1, start: nominal, period: SYMBOL_SECONDS };
-    for (let offset = -0.065; offset <= 0.0651; offset += 0.004) {
-      for (let period = 0.023; period <= 0.02501; period += 0.0001) {
+    for (let offset = -0.07; offset <= 0.0701; offset += 0.004) {
+      for (let period = SYMBOL_SECONDS * 0.95; period <= SYMBOL_SECONDS * 1.0501; period += 0.0001) {
         const score = trainingScore(samples, sampleRate, nominal + offset, period, TRAINING_COUNT);
         if (score > best.score) best = { score, start: nominal + offset, period };
       }
     }
-    const coarse = best;
-    best = { ...coarse };
-    for (let offset = -0.002; offset <= 0.00201; offset += 0.0001) {
-      for (let period = Math.max(0.0225, coarse.period - 0.0001); period <= Math.min(0.0255, coarse.period + 0.0001001); period += 0.00001) {
-        const score = trainingScore(samples, sampleRate, coarse.start + offset, period, TRAINING_COUNT);
-        if (score > best.score) best = { score, start: coarse.start + offset, period };
+    let offsetStep = 0.002;
+    for (let i = 0; i < 7; i++) {
+      for (const offset of [-offsetStep, offsetStep]) {
+        const start = best.start + offset;
+        const score = trainingScore(samples, sampleRate, start, best.period, TRAINING_COUNT);
+        if (score > best.score) best = { score, start, period: best.period };
       }
+      offsetStep /= 2;
     }
-    if (best.score < 0.18) return null;
+    let periodStep = 0.0001;
+    for (let i = 0; i < 8; i++) {
+      for (const delta of [-periodStep, periodStep]) {
+        const period = best.period + delta;
+        if (period < SYMBOL_SECONDS * 0.94 || period > SYMBOL_SECONDS * 1.06) continue;
+        const score = trainingScore(samples, sampleRate, best.start, period, TRAINING_COUNT);
+        if (score > best.score) best = { score, start: best.start, period };
+      }
+      periodStep /= 2;
+    }
+    if (best.score < 0.12) return null;
     return best;
   }
 
   function decodeNibbles(samples, sampleRate, firstSymbol, count, training) {
     const nibbles = new Uint8Array(count);
     const start = Math.round(training.start * sampleRate);
-    const windowOffset = Math.round(0.004 * sampleRate);
-    const windowSize = Math.round(0.016 * sampleRate);
+    const windowOffset = Math.round(0.003 * sampleRate);
+    const windowSize = Math.round(0.012 * sampleRate);
     let weak = 0;
     for (let i = 0; i < count; i++) {
       const symbolIndex = firstSymbol + i;
@@ -436,6 +466,49 @@
     return { nibbles, weak };
   }
 
+  function findPilot(samples, sampleRate, expectedStart, training, symbolIndex) {
+    let best = { score: -1, start: expectedStart };
+    for (let offset = -0.004; offset <= 0.00401; offset += 0.0005) {
+      const start = expectedStart + offset;
+      const score = trainingScore(samples, sampleRate, start, training.period, PILOT_COUNT);
+      if (score > best.score) best = { score, start };
+    }
+    let step = 0.00025;
+    for (let pass = 0; pass < 5; pass++) {
+      for (const offset of [-step, step]) {
+        const start = best.start + offset;
+        const score = trainingScore(samples, sampleRate, start, training.period, PILOT_COUNT);
+        if (score > best.score) best = { score, start };
+      }
+      step /= 2;
+    }
+    if (best.score < 0.12) return false;
+    const drift = best.start - expectedStart;
+    training.period += (drift / symbolIndex) * 0.8;
+    training.start += drift * 0.15;
+    return true;
+  }
+
+  function decodeDataNibbles(samples, sampleRate, training, symbolCount, headerNibbles) {
+    const result = new Uint8Array(symbolCount);
+    result.set(headerNibbles, 0);
+    let dataRead = headerNibbles.length;
+    let wireIndex = TRAINING_COUNT + SYNC.length + dataRead;
+    while (dataRead < symbolCount) {
+      const nextBoundary = Math.min((Math.floor(dataRead / PILOT_INTERVAL) + 1) * PILOT_INTERVAL, symbolCount);
+      const count = nextBoundary - dataRead;
+      result.set(decodeNibbles(samples, sampleRate, wireIndex, count, training).nibbles, dataRead);
+      dataRead += count;
+      wireIndex += count;
+      if (dataRead < symbolCount && dataRead % PILOT_INTERVAL === 0) {
+        const expectedStart = training.start + wireIndex * training.period;
+        findPilot(samples, sampleRate, expectedStart, training, wireIndex);
+        wireIndex += PILOT_COUNT;
+      }
+    }
+    return result;
+  }
+
   function nibblesToBytes(nibbles) {
     const bytes = new Uint8Array(Math.floor(nibbles.length / 2));
     for (let i = 0; i < bytes.length; i++) bytes[i] = (nibbles[i * 2] << 4) | nibbles[i * 2 + 1];
@@ -446,7 +519,7 @@
     if (header[0] !== 0x53 || header[1] !== 0x44 || header[2] !== 0x31 || header[3] !== 0x21) {
       throw new Error("The sound was heard, but its image header did not line up. Try again with the phones closer.");
     }
-    if (header[4] !== 1) throw new Error("This transfer uses an image format this page does not recognize.");
+    if (header[4] !== 2) throw new Error("Reload SoundDrop on both phones so they are using the same version.");
     const width = header[5] | (header[6] << 8);
     const height = header[7] | (header[8] << 8);
     const length = (header[9] | (header[10] << 8) | (header[11] << 16) | (header[12] << 24)) >>> 0;
@@ -461,27 +534,35 @@
   }
 
   function decodePacket(samples, sampleRate) {
-    const leader = findLeader(samples, sampleRate);
-    if (!leader) throw new Error("No transfer tone found. Start listening first, then play the sound on the other phone.");
-    const training = locateTraining(samples, sampleRate, leader.start);
-    if (!training) throw new Error("A tone was found, but it was too noisy to lock on. Keep the phones close and try again.");
-    const sync = decodeNibbles(samples, sampleRate, TRAINING_COUNT, SYNC.length, training).nibbles;
-    if (SYNC.some((value, i) => sync[i] !== value)) {
-      throw new Error("The signal started but lost its timing. Try again with less background noise.");
+    const leaders = findLeaders(samples, sampleRate);
+    if (!leaders.length) throw new Error("No start tone found. Start listening before playback, raise the sender volume, and face the phones toward each other.");
+    let lockedOn = false;
+    let lastError = null;
+    for (const leader of leaders) {
+      const training = locateTraining(samples, sampleRate, leader.start);
+      if (!training) continue;
+      lockedOn = true;
+      const sync = decodeNibbles(samples, sampleRate, TRAINING_COUNT, SYNC.length, training).nibbles;
+      if (SYNC.some((value, i) => sync[i] !== value)) continue;
+      try {
+        const headerNibbles = decodeNibbles(samples, sampleRate, TRAINING_COUNT + SYNC.length, HEADER_BYTES * 2, training);
+        const header = nibblesToBytes(headerNibbles.nibbles);
+        const meta = parsePacketHeader(header);
+        const packetByteCount = HEADER_BYTES + meta.length + 4;
+        const allNibbles = decodeDataNibbles(samples, sampleRate, training, packetByteCount * 2, headerNibbles.nibbles);
+        const packet = nibblesToBytes(allNibbles);
+        const crcOffset = HEADER_BYTES + meta.length;
+        const expected = crcFromPacket(packet, crcOffset);
+        const actual = crc32(packet.subarray(0, crcOffset));
+        if (actual !== expected) throw new Error("The image data was interrupted. Move the phones a little closer and try again.");
+        return { bytes: packet.subarray(HEADER_BYTES, crcOffset), ...meta };
+      } catch (error) {
+        lastError = error;
+      }
     }
-    const headerNibbles = decodeNibbles(samples, sampleRate, TRAINING_COUNT + SYNC.length, HEADER_BYTES * 2, training);
-    const header = nibblesToBytes(headerNibbles.nibbles);
-    const meta = parsePacketHeader(header);
-    const packetByteCount = HEADER_BYTES + meta.length + 4;
-    const allNibbles = decodeNibbles(samples, sampleRate, TRAINING_COUNT + SYNC.length, packetByteCount * 2, training);
-    const packet = nibblesToBytes(allNibbles.nibbles);
-    const crcOffset = HEADER_BYTES + meta.length;
-    const expected = crcFromPacket(packet, crcOffset);
-    const actual = crc32(packet.subarray(0, crcOffset));
-    if (actual !== expected) {
-      throw new Error("The image arrived with a few scrambled tones. Try again with the phones 10–20 cm apart and the room quiet.");
-    }
-    return { bytes: packet.subarray(HEADER_BYTES, crcOffset), ...meta };
+    if (lastError) throw lastError;
+    if (lockedOn) throw new Error("Start tone heard, but the data timing did not lock. Keep both phones still and try again.");
+    throw new Error("No start tone found. Start listening before playback, raise the sender volume, and face the phones toward each other.");
   }
 
   async function startListening() {
@@ -502,19 +583,22 @@
       return;
     }
     refs.receiveButton.disabled = true;
+    let stream = null;
+    let context = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      context = new AudioCtor();
+      await context.resume();
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
       });
-      const context = new AudioCtor();
-      await context.resume();
       const source = context.createMediaStreamSource(stream);
       const processor = context.createScriptProcessor(4096, 1, 1);
       const mute = context.createGain();
       mute.gain.value = 0;
       const state = {
         stream, context, source, processor, mute, chunks: [], samples: 0,
-        sampleRate: context.sampleRate / 3, carry: new Float32Array(0), started: context.currentTime
+        sampleRate: context.sampleRate / 3, carry: new Float32Array(0), started: context.currentTime,
+        leaderRun: 0, startDetected: false
       };
       processor.onaudioprocess = (event) => {
         if (activeReceive !== state) return;
@@ -523,14 +607,25 @@
         combined.set(state.carry);
         combined.set(input, state.carry.length);
         const outputLength = Math.floor(combined.length / 3);
-        const copy = new Float32Array(outputLength);
+        const copy = new Int16Array(outputLength);
         for (let i = 0; i < outputLength; i++) {
           const sourceIndex = i * 3;
-          copy[i] = (combined[sourceIndex] + combined[sourceIndex + 1] + combined[sourceIndex + 2]) / 3;
+          const average = (combined[sourceIndex] + combined[sourceIndex + 1] + combined[sourceIndex + 2]) / 3;
+          copy[i] = Math.max(-32768, Math.min(32767, Math.round(average * 32767)));
         }
         state.carry = combined.slice(outputLength * 3);
         state.chunks.push(copy);
         state.samples += copy.length;
+        if (!state.startDetected && copy.length) {
+          const tone = goertzelPower(copy, 0, copy.length, LEADER_HZ, state.sampleRate);
+          const purity = tone.energy ? 2 * tone.power / (tone.count * tone.energy) : 0;
+          const rms = tone.count ? Math.sqrt(tone.energy / tone.count) : 0;
+          state.leaderRun = purity > 0.09 && rms > 10 ? state.leaderRun + 1 : 0;
+          if (state.leaderRun >= 3) {
+            state.startDetected = true;
+            refs.listenStatus.textContent = "Start tone heard — keep listening";
+          }
+        }
         refs.listenClock.textContent = formatClock(context.currentTime - state.started);
         event.outputBuffer.getChannelData(0).fill(0);
       };
@@ -540,13 +635,17 @@
       activeReceive = state;
       refs.receiveButton.disabled = false;
       refs.listenMeter.classList.add("listening");
-      refs.listenStatus.textContent = "Listening for the long start tone…";
+      refs.listenStatus.textContent = "Listening — start the sender whenever ready";
       refs.listenClock.textContent = "0:00";
       refs.receiveButton.querySelector("span").textContent = "Finish & rebuild image";
-      refs.receiveButton.querySelector("b").textContent = "■";
       refs.receiveButton.classList.add("receiving");
     } catch (error) {
       console.error(error);
+      activeReceive = null;
+      if (stream) stream.getTracks().forEach((track) => track.stop());
+      if (context) {
+        try { await context.close(); } catch (_) { /* context may already be closed */ }
+      }
       showReceiveError(error.name === "NotAllowedError"
         ? "Microphone permission was not allowed. Turn it on for this page in your browser settings, then try again."
         : "Could not start the microphone. Check that another app is not using it, then try again.");
@@ -567,7 +666,7 @@
     try { state.mute.disconnect(); } catch (_) { /* already disconnected */ }
     state.stream.getTracks().forEach((track) => track.stop());
     await state.context.close();
-    const samples = new Float32Array(state.samples);
+    const samples = new Int16Array(state.samples);
     let offset = 0;
     for (const chunk of state.chunks) { samples.set(chunk, offset); offset += chunk.length; }
     state.chunks.length = 0;
@@ -589,7 +688,6 @@
     } finally {
       refs.receiveButton.disabled = false;
       refs.receiveButton.querySelector("span").textContent = "Listen again";
-      refs.receiveButton.querySelector("b").textContent = "⌁";
       refs.receiveButton.classList.remove("receiving");
       refs.listenClock.textContent = "";
     }
@@ -601,7 +699,6 @@
     refs.listenStatus.textContent = "Ready when you are";
     refs.receiveButton.disabled = false;
     refs.receiveButton.querySelector("span").textContent = "Start listening";
-    refs.receiveButton.querySelector("b").textContent = "⌁";
     refs.receiveButton.classList.remove("receiving");
   }
 

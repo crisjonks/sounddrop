@@ -3,56 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#10131b">
-  <meta name="description" content="Send a small image between phones using sound. No account, cables, or uploads.">
-  <title>SoundDrop — images, carried by sound</title>
+  <meta name="theme-color" content="#f5f6f4">
+  <meta name="description" content="Transfer a small image between nearby phones using sound.">
+  <title>SoundDrop — image transfer by sound</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="#top" aria-label="SoundDrop home">
-        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-        <span>sounddrop<span class="brand-dot">.</span></span>
-      </a>
-      <div class="local-badge"><span class="status-dot"></span> ON-DEVICE TRANSFER</div>
+      <a class="brand" href="#top">SoundDrop</a>
+      <span class="local-badge"><span class="status-dot"></span> Local transfer</span>
     </header>
 
     <main id="top">
       <section class="intro">
-        <div class="eyebrow"><span class="eyebrow-line"></span> A LITTLE ACOUSTIC MAGIC</div>
-        <h1>Images,<br><span>carried by sound.</span></h1>
-        <p class="intro-copy">Turn a picture into a tune. A nearby phone listens, catches the frequencies, and puts the image back together.</p>
-        <div class="signal-art" aria-hidden="true">
-          <div class="signal-label"><span>16 TONES</span><span>ONE PICTURE</span></div>
-          <div class="wave-track">
-            <span class="wave-orb orb-left"></span>
-            <div class="wave-bars">
-              <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-            </div>
-            <span class="wave-orb orb-right"><b>✦</b></span>
-          </div>
-          <div class="signal-caption"><span>sound waves</span><span>decoded pixels</span></div>
-        </div>
+        <h1>Image transfer by sound</h1>
+        <p>Use two nearby phones. One plays a short sequence of tones; the other rebuilds the picture.</p>
       </section>
 
       <section class="transfer-panel" aria-label="Image transfer">
         <div class="mode-switch" role="tablist" aria-label="Choose transfer mode">
-          <button class="mode-tab active" id="sendTab" type="button" role="tab" aria-selected="true" aria-controls="sendPane"><span class="tab-icon">↗</span> Send</button>
-          <button class="mode-tab" id="receiveTab" type="button" role="tab" aria-selected="false" aria-controls="receivePane"><span class="tab-icon">⌁</span> Receive</button>
+          <button class="mode-tab active" id="sendTab" type="button" role="tab" aria-selected="true" aria-controls="sendPane">Send</button>
+          <button class="mode-tab" id="receiveTab" type="button" role="tab" aria-selected="false" aria-controls="receivePane">Receive</button>
         </div>
 
         <div class="pane active" id="sendPane" role="tabpanel" aria-labelledby="sendTab">
-          <div class="pane-heading">
-            <div><div class="step-label">01 / SENDER</div><h2>Pick a picture</h2></div>
-            <span class="pane-glyph send-glyph" aria-hidden="true">↗</span>
-          </div>
+          <div class="pane-heading"><h2>Send an image</h2></div>
+          <p class="pane-instructions">Choose an image, then start listening on the other phone before you play it.</p>
           <label class="dropzone" id="dropzone" for="imageInput">
             <input id="imageInput" type="file" accept="image/*">
-            <span class="drop-art" aria-hidden="true"><span class="photo-sun"></span><span class="photo-mountain"></span><span class="photo-frame"></span></span>
-            <span class="drop-title" id="dropTitle">Drop an image here</span>
-            <span class="drop-subtitle" id="dropSubtitle">or tap to choose from your phone</span>
-            <span class="choose-button" id="chooseButton">Choose image <b>↗</b></span>
+            <span class="drop-art" aria-hidden="true">＋</span>
+            <span class="drop-title" id="dropTitle">Choose an image</span>
+            <span class="drop-subtitle" id="dropSubtitle">Tap to browse your photos</span>
+            <span class="choose-button" id="chooseButton">Browse</span>
           </label>
 
           <div class="selected-image hidden" id="selectedImage">
@@ -62,15 +45,15 @@
           </div>
 
           <div class="quality-row">
-            <label for="qualitySelect">Image detail</label>
+            <label for="qualitySelect">Image size</label>
             <select id="qualitySelect">
-              <option value="quick">Small · faster</option>
-              <option value="balanced" selected>Balanced</option>
-              <option value="clear">Large · slower</option>
+              <option value="quick" selected>Small — fastest</option>
+              <option value="balanced">Medium</option>
+              <option value="clear">Large — slower</option>
             </select>
           </div>
-          <div class="privacy-note"><span class="privacy-icon">◈</span><span>Your picture stays on this device. SoundDrop never uploads it.</span></div>
-          <button class="primary-button" id="sendButton" type="button" disabled><span>Play transfer sound</span><b>♪</b></button>
+          <p class="privacy-note">The image is resized on this phone and is not uploaded.</p>
+          <button class="primary-button" id="sendButton" type="button" disabled><span>Play image sound</span></button>
           <button class="text-button hidden" id="cancelSend" type="button">Stop transfer</button>
 
           <div class="transfer-state hidden" id="sendState" aria-live="polite">
@@ -81,41 +64,24 @@
         </div>
 
         <div class="pane" id="receivePane" role="tabpanel" aria-labelledby="receiveTab" hidden>
-          <div class="pane-heading">
-            <div><div class="step-label">02 / LISTENER</div><h2>Catch the picture</h2></div>
-            <span class="pane-glyph receive-glyph" aria-hidden="true">⌁</span>
-          </div>
-          <div class="listen-illustration" id="listenIllustration" aria-hidden="true">
-            <div class="listen-rings ring-one"></div><div class="listen-rings ring-two"></div><div class="listen-rings ring-three"></div>
-            <div class="listen-phone"><span></span><i>⌁</i><b></b></div>
-            <div class="listen-spark spark-a">✦</div><div class="listen-spark spark-b">·</div><div class="listen-spark spark-c">✧</div>
-          </div>
-          <p class="receive-instructions">Keep this screen open, then press listen. On the other phone, choose an image and play its sound nearby.</p>
-          <div class="listen-meter" id="listenMeter"><span class="meter-dot"></span><span id="listenStatus">Ready when you are</span><span class="listen-clock" id="listenClock"></span></div>
-          <button class="primary-button receive-button" id="receiveButton" type="button"><span>Start listening</span><b>⌁</b></button>
+          <div class="pane-heading"><h2>Receive an image</h2></div>
+          <p class="pane-instructions">Tap listen first. It keeps listening until you finish, so you can wait before starting the sender.</p>
+          <div class="listen-meter" id="listenMeter"><span class="meter-dot"></span><span id="listenStatus">Ready</span><span class="listen-clock" id="listenClock"></span></div>
+          <button class="primary-button receive-button" id="receiveButton" type="button"><span>Start listening</span></button>
           <div class="receive-result hidden" id="receiveResult" aria-live="polite">
             <div class="result-image-wrap"><img id="receivedImage" alt="Image received through sound"></div>
-            <div class="result-copy"><span class="result-kicker">SOUND RECEIVED</span><strong id="resultTitle">Picture rebuilt</strong><span id="resultDetail"></span></div>
-            <a class="download-button" id="downloadImage" download="sounddrop-image.jpg">Save image <b>↓</b></a>
+            <div class="result-copy"><span class="result-kicker">RECEIVED</span><strong id="resultTitle">Image rebuilt</strong><span id="resultDetail"></span></div>
+            <a class="download-button" id="downloadImage" download="sounddrop-image.jpg">Save image</a>
           </div>
           <div class="error-message hidden" id="receiveError" role="alert"></div>
-          <div class="privacy-note receive-privacy"><span class="privacy-icon">◈</span><span>Microphone audio is processed on this device and discarded when you stop.</span></div>
+          <p class="privacy-note receive-privacy">Microphone audio stays on this phone and is discarded after decoding.</p>
         </div>
 
-        <div class="panel-foot"><span class="foot-spark">✳</span><span>Best with phones about a hand-span apart, speakers uncovered.</span></div>
-      </section>
-
-      <section class="how-it-works" aria-label="How SoundDrop works">
-        <div class="how-heading"><span>THE SHORT VERSION</span><span class="how-rule"></span></div>
-        <div class="how-grid">
-          <article class="how-step"><span class="how-number">01</span><div><h3>Make it tiny</h3><p>Your image is resized right here, so the sound transfer stays snappy.</p></div></article>
-          <article class="how-step"><span class="how-number">02</span><div><h3>Play the tones</h3><p>Sixteen pitches carry the image data from one speaker to another.</p></div></article>
-          <article class="how-step"><span class="how-number">03</span><div><h3>Put it back</h3><p>The listening phone checks the data and rebuilds the picture.</p></div></article>
-        </div>
+        <div class="panel-foot"><span>For best results: quiet room, sender volume up, phones 10–20 cm apart with the speaker facing the mic.</span></div>
       </section>
     </main>
 
-    <footer><span>MADE OF SOUND, NOT SERVERS</span><span class="footer-dot">·</span><span>BEST IN A QUIET ROOM</span></footer>
+    <footer>SoundDrop · No account or upload required</footer>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="app.js"></script>
