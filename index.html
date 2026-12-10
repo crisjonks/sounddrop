@@ -3,103 +3,283 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#3367d6">
-<script type="importmap">
-{"imports":{
- "firebase/app":"https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js",
- "firebase/auth":"https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js",
- "firebase/firestore":"https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js",
- "firebase/analytics":"https://www.gstatic.com/firebasejs/11.0.2/firebase-analytics.js"
-}}
-</script>
-<title>Alphabet Mail</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:400,500">
-<link rel="stylesheet" href="css/style.css">
+<title>Chirpix: send pictures as sound</title>
+<style>
+:root{color-scheme:light;--bg:#e8eef7;--ink:#10204a;--card:#fff;--hot:#e0356f;--dim:#5b6a8c}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c1430;--ink:#e6ecff;--card:#17224a;--hot:#ff6b9d;--dim:#9aa8d0}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:20px}
+h1{font-size:44px;margin:0;letter-spacing:-2px}
+p{color:var(--dim)}
+canvas#spec{width:100%;height:110px;background:#0c1430;border-radius:4px}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--card);border:2px solid var(--ink);border-radius:6px;padding:12px;width:100%;margin:6px 0;cursor:pointer;font-weight:600}
+button.on{background:var(--hot);border-color:var(--hot);color:#fff}
+.tabs{display:flex;gap:8px}
+select,input{width:100%;margin:6px 0}
+img{display:block;width:100%;image-rendering:auto;margin:10px 0}
+#grid{display:flex;flex-wrap:wrap;gap:3px}
+#grid i{width:10px;height:10px;background:var(--card)}
+#grid i.ok{background:var(--hot)}
+[hidden]{display:none!important}
+</style>
 </head>
 <body>
+<main>
+<h1>Chirpix</h1>
+<p>One phone sings the picture. The other listens and rebuilds it.</p>
+<canvas id="spec" width="256" height="110"></canvas>
+<div class="tabs"><button id="tS" class="on">Send</button><button id="tR">Receive</button></div>
 
-<div id="boot" class="screen">
- <div class="hero"><h1>Alphabet Mail</h1></div>
- <div class="card"><p id="bootMsg">Loading...</p></div>
-</div>
-
-<section id="setup" class="screen" hidden>
- <div class="hero"><h1>Alphabet Mail</h1></div>
- <div class="card"><p>Add your Firebase config to <b>js/firebase-config.js</b>, then reload.</p></div>
+<section id="send">
+  <input type="file" id="file" accept="image/*">
+  <select id="size">
+    <option value="64">Tiny, fastest</option>
+    <option value="96" selected>Medium</option>
+    <option value="160">Large, slow</option>
+  </select>
+  <img id="prev" hidden alt="What will be sent">
+  <p id="sInfo">Choose a picture. Start the other phone listening first.</p>
+  <button id="play" disabled>Play sound</button>
 </section>
 
-<section id="auth" class="screen" hidden>
- <div class="hero"><h1>Alphabet Mail</h1></div>
- <div class="card">
-  <div class="tabs"><button class="tab on" id="tIn">Sign in</button><button class="tab" id="tUp">Sign up</button></div>
-  <form id="inForm">
-   <label class="field"><span>Email</span><input id="siId" placeholder="name@alphabet.mail" autocomplete="username" autocapitalize="off" required></label>
-   <label class="field"><span>Password</span><input id="siPw" type="password" autocomplete="current-password" required></label>
-   <p class="err" id="inErr"></p>
-   <div class="btns"><button class="btn raised">Sign in</button></div>
-  </form>
-  <form id="upForm" hidden>
-   <p class="hint">Pick your Alphabet Mail email</p>
-   <label class="field"><span>Email</span><div class="addr"><input id="suId" pattern="[a-z0-9._]{3,24}" title="3 to 24 lowercase letters, numbers, dots or underscores" autocapitalize="off" required><em>@alphabet.mail</em></div></label>
-   <label class="field"><span>Name</span><input id="suName" maxlength="40"></label>
-   <label class="field"><span>Password</span><input id="suPw" type="password" minlength="6" autocomplete="new-password" required></label>
-   <p class="err" id="upErr"></p>
-   <div class="btns"><button class="btn raised">Create account</button></div>
-  </form>
- </div>
+<section id="recv" hidden>
+  <button id="listen">Start listening</button>
+  <p id="rInfo">Hold this phone near the sender in a quiet room.</p>
+  <div id="grid"></div>
+  <img id="out" hidden alt="Received picture">
+  <a id="save" hidden download="chirpix">Save picture</a>
 </section>
-
-<div id="app" hidden>
- <div id="scrim"></div>
- <aside id="drawer"></aside>
- <header class="bar" id="bar"></header>
- <main id="main"></main>
- <button class="fab" id="fab" aria-label="Action"></button>
-</div>
-
-<section id="compose" hidden>
- <header class="bar static">
-  <button class="ib" id="cBack" aria-label="Save and close"></button><h1>New message</h1>
-  <button class="ib" id="cDel" aria-label="Discard"></button><button class="ib" id="cSend" aria-label="Send"></button>
- </header>
- <div class="cbody">
-  <div class="crow"><label for="to">To</label><input id="to" autocomplete="off" autocapitalize="off" placeholder="name@alphabet.mail"></div>
-  <div class="crow"><input id="sub" placeholder="Subject"></div>
-  <textarea id="body" placeholder="Compose email"></textarea>
- </div>
-</section>
-
-<section id="settings" hidden>
- <header class="bar static"><button class="ib" id="sBack" aria-label="Back"></button><h1>Account</h1></header>
- <div class="sbody">
-  <div class="sav"><div class="av" id="sAv"></div><div><label class="btn" for="sFile">Change photo</label><input id="sFile" type="file" accept="image/*" hidden><button class="btn" id="sRm">Remove</button></div></div>
-  <div class="scard">
-   <label class="field"><span>Name</span><input id="sName" maxlength="40"></label>
-   <div class="btns"><button class="btn" id="sSaveName">Save name</button></div>
-  </div>
-  <div class="scard">
-   <label class="field"><span>Email</span><div class="addr"><input id="sAddr" autocapitalize="off"><em>@alphabet.mail</em></div></label>
-   <p class="hint">Your old email keeps receiving mail after you change it.</p>
-   <div class="btns"><button class="btn" id="sSaveAddr">Save email</button></div>
-  </div>
-  <div class="scard">
-   <label class="field"><span>Current password</span><input id="sCur" type="password" autocomplete="current-password"></label>
-   <label class="field"><span>New password</span><input id="sNew" type="password" autocomplete="new-password"></label>
-   <div class="btns"><button class="btn" id="sSavePw">Change password</button></div>
-  </div>
-  <button class="btn out" id="sOut">Sign out</button>
- </div>
-</section>
-
-<div id="dialog" hidden><div class="dlg"><p id="dText"></p><div class="btns"><button class="btn" id="dNo">Cancel</button><button class="btn" id="dYes"></button></div></div></div>
-<div id="snack" hidden></div>
+</main>
 <script>
- if(location.protocol==="file:"){
-  document.getElementById("bootMsg").innerHTML="This app can't run when opened as a file. Publish it to GitHub Pages, or run <b>npx serve</b> in this folder and open the link it prints.";
- }else{
-  setTimeout(function(){var b=document.getElementById("boot");if(b)document.getElementById("bootMsg").textContent="The app didn't start. Press F12 and check the Console for the error."},5000);
- }
+const $=id=>document.getElementById(id);
+// Modem settings: both phones must match
+const GROUPS=6, SYM=0.08, CHIRP=0.12, GAP=0.03, TAIL=0.08;
+const DATA=32, PKT=5+DATA+2, SYMS=PKT/3; // 39 bytes = 13 symbols
+const freq=(g,v)=>1500+100*(g*16+v);
+const PACKET_SEC=CHIRP+GAP+SYMS*SYM+TAIL;
+let ctx, analyser, bytes, source;
+
+function audio(){
+  if(!ctx){
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    analyser=ctx.createAnalyser(); analyser.fftSize=1024; analyser.smoothingTimeConstant=0;
+    draw();
+  }
+  ctx.resume(); return ctx;
+}
+function draw(){
+  const c=$('spec'), g=c.getContext('2d'), d=new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(d);
+  g.drawImage(c,-1,0);
+  const max=Math.floor(12000/(ctx.sampleRate/1024));
+  for(let y=0;y<110;y++){
+    const v=d[Math.floor((1-y/110)*max)];
+    g.fillStyle=`rgb(${v},${v*v/600|0},${48+v/3|0})`;
+    g.fillRect(255,y,1,1);
+  }
+  requestAnimationFrame(draw);
+}
+function crc16(a,n){
+  let c=0xffff;
+  for(let i=0;i<n;i++){c^=a[i]<<8;for(let k=0;k<8;k++)c=(c&0x8000?(c<<1)^0x1021:c<<1)&0xffff}
+  return c;
+}
+function chirp(sr){
+  const n=Math.round(CHIRP*sr), a=new Float32Array(n);
+  for(let i=0;i<n;i++){
+    const t=i/sr, fade=Math.min(1,i/200,(n-i)/200);
+    a[i]=fade*Math.sin(2*Math.PI*(2000*t+(4000/(2*CHIRP))*t*t));
+  }
+  return a;
+}
+
+// ---------- Send ----------
+async function prepare(){
+  const f=$('file').files[0]; if(!f)return;
+  stop();
+  const img=new Image(); img.src=URL.createObjectURL(f);
+  try{await img.decode()}catch{$('sInfo').textContent='That file could not be opened. Try a JPG or PNG.';return}
+  let max=+$('size').value, q=0.5, blob;
+  do{
+    const k=Math.min(1,max/Math.max(img.width,img.height));
+    const c=document.createElement('canvas');
+    c.width=Math.max(1,img.width*k|0); c.height=Math.max(1,img.height*k|0);
+    const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height);
+    g.drawImage(img,0,0,c.width,c.height);
+    const enc=t=>new Promise(r=>c.toBlob(r,t,q));
+    blob=await enc('image/webp');
+    if(blob.type!=='image/webp')blob=await enc('image/jpeg');
+    q*=0.8; max*=0.9;
+  }while(blob.size>6000);
+  bytes=new Uint8Array(await blob.arrayBuffer());
+  $('prev').src=URL.createObjectURL(blob); $('prev').hidden=false;
+  const n=Math.ceil(bytes.length/DATA);
+  $('sInfo').textContent=`${bytes.length} bytes, about ${Math.ceil(n*PACKET_SEC)} seconds per pass. It repeats until you stop.`;
+  $('play').disabled=false;
+}
+function build(sr){
+  const total=Math.ceil(bytes.length/DATA), len=Math.round(PACKET_SEC*sr);
+  const buf=ctx.createBuffer(1,len*total,sr), out=buf.getChannelData(0);
+  const id=Math.random()*256|0, head=chirp(sr);
+  for(let s=0;s<total;s++){
+    const p=new Uint8Array(PKT);
+    p.set([id,s,total,bytes.length>>8,bytes.length&255]);
+    p.set(bytes.subarray(s*DATA,(s+1)*DATA),5);
+    const c=crc16(p,PKT-2); p[PKT-2]=c>>8; p[PKT-1]=c&255;
+    const start=s*len;
+    head.forEach((v,i)=>out[start+i]=v*0.7);
+    const n=Math.round(SYM*sr), ramp=0.005*sr;
+    for(let y=0;y<SYMS;y++){
+      const at=start+Math.round((CHIRP+GAP+y*SYM)*sr);
+      for(let g=0;g<GROUPS;g++){
+        const b=p[y*3+(g>>1)], v=g%2?b&15:b>>4;
+        const w=2*Math.PI*freq(g,v)/sr;
+        for(let i=0;i<n;i++)out[at+i]+=0.15*Math.min(1,i/ramp,(n-i)/ramp)*Math.sin(w*i+g*g);
+      }
+    }
+  }
+  return buf;
+}
+function stop(){
+  if(source){source.stop();source=null}
+  $('play').textContent='Play sound'; $('play').classList.remove('on');
+}
+$('play').onclick=()=>{
+  if(source)return stop();
+  audio();
+  if(navigator.audioSession)navigator.audioSession.type='playback';
+  source=ctx.createBufferSource();
+  source.buffer=build(ctx.sampleRate); source.loop=true;
+  source.connect(ctx.destination); source.connect(analyser); source.start();
+  $('play').textContent='Stop'; $('play').classList.add('on');
+};
+$('file').onchange=$('size').onchange=prepare;
+
+// ---------- Receive ----------
+function fft(re,im,inv){
+  const n=re.length;
+  for(let i=1,j=0;i<n;i++){
+    let b=n>>1; for(;j&b;b>>=1)j^=b; j|=b;
+    if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}
+  }
+  for(let l=2;l<=n;l*=2){
+    const a=(inv?2:-2)*Math.PI/l, wr=Math.cos(a), wi=Math.sin(a);
+    for(let i=0;i<n;i+=l){
+      let cr=1,ci=0;
+      for(let k=i;k<i+l/2;k++){
+        const m=k+l/2, r=re[m]*cr-im[m]*ci, x=re[m]*ci+im[m]*cr;
+        re[m]=re[k]-r; im[m]=im[k]-x; re[k]+=r; im[k]+=x;
+        const t=cr*wr-ci*wi; ci=cr*wi+ci*wr; cr=t;
+      }
+    }
+  }
+}
+const N=16384;
+let rec, len=0, pos=0, tpl, mic, node, chunks=[], curId=null;
+
+function findChirp(){
+  const L=tpl.n, re=new Float64Array(N), im=new Float64Array(N);
+  for(let i=0;i<N;i++)re[i]=rec[pos+i];
+  fft(re,im);
+  for(let i=0;i<N;i++){
+    const a=re[i],b=im[i];
+    re[i]=a*tpl.re[i]+b*tpl.im[i]; im[i]=b*tpl.re[i]-a*tpl.im[i];
+  }
+  fft(re,im,true);
+  let e=0, best=0, lag=0;
+  for(let i=0;i<L;i++)e+=rec[pos+i]**2;
+  for(let i=0;i<N-L;i++){
+    const s=Math.abs(re[i]/N)/Math.sqrt(e*tpl.e+1e-9);
+    if(e>1e-3&&s>best){best=s;lag=i}
+    e+=rec[pos+i+L]**2-rec[pos+i]**2;
+  }
+  return best>0.15?lag:-1;
+}
+function goertzel(at,n,f){
+  const c=2*Math.cos(2*Math.PI*f/ctx.sampleRate);
+  let a=0,b=0;
+  for(let i=0;i<n;i++){
+    const w=0.5-0.5*Math.cos(2*Math.PI*i/n), s=rec[at+i]*w+c*a-b; b=a; a=s;
+  }
+  return a*a+b*b-c*a*b;
+}
+function decode(start){
+  const sr=ctx.sampleRate, p=new Uint8Array(PKT), n=Math.round(0.05*sr);
+  for(let y=0;y<SYMS;y++){
+    const at=start+Math.round((CHIRP+GAP+y*SYM+0.02)*sr);
+    for(let g=0;g<GROUPS;g++){
+      let best=-1,val=0;
+      for(let v=0;v<16;v++){const m=goertzel(at,n,freq(g,v));if(m>best){best=m;val=v}}
+      p[y*3+(g>>1)]|=g%2?val:val<<4;
+    }
+  }
+  if(crc16(p,PKT-2)!==((p[PKT-2]<<8)|p[PKT-1])){
+    $('rInfo').textContent='Heard a garbled piece. It will come around again.';return;
+  }
+  accept(p);
+}
+function accept(p){
+  const [id,seq,total,hi,lo]=p, size=hi<<8|lo;
+  if(id!==curId){
+    curId=id; chunks=Array(total).fill(null);
+    $('grid').innerHTML='<i></i>'.repeat(total); $('out').hidden=$('save').hidden=true;
+  }
+  if(seq>=chunks.length)return;
+  chunks[seq]=p.slice(5,5+DATA); $('grid').children[seq].className='ok';
+  const have=chunks.filter(Boolean).length;
+  $('rInfo').textContent=`Got ${have} of ${total} pieces.`;
+  if(have<total)return;
+  const all=new Uint8Array(total*DATA);
+  chunks.forEach((c,i)=>all.set(c,i*DATA));
+  const data=all.slice(0,size), type=data[0]===255?'image/jpeg':'image/webp';
+  const url=URL.createObjectURL(new Blob([data],{type}));
+  $('out').src=url; $('save').href=url; $('save').download='chirpix.'+type.slice(6);
+  $('out').hidden=$('save').hidden=false;
+  $('rInfo').textContent='Picture received.';
+}
+function feed(x){
+  if(len+x.length>rec.length){rec.copyWithin(0,pos,len);len-=pos;pos=0}
+  rec.set(x,len); len+=x.length;
+  const need=Math.round((CHIRP+GAP+SYMS*SYM)*ctx.sampleRate);
+  while(len-pos>=N){
+    const lag=findChirp();
+    if(lag<0){pos+=N-tpl.n;continue}
+    if(pos+lag+need>len){pos+=Math.max(0,lag-100);break} // wait for the rest
+    decode(pos+lag); pos+=lag+need;
+  }
+}
+function stopListen(){
+  if(!mic)return;
+  mic.getTracks().forEach(t=>t.stop()); node.disconnect(); mic=null;
+  $('listen').textContent='Start listening'; $('listen').classList.remove('on');
+}
+$('listen').onclick=async()=>{
+  if(mic)return stopListen();
+  audio();
+  if(navigator.audioSession)navigator.audioSession.type='play-and-record';
+  try{
+    mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  }catch{$('rInfo').textContent='Microphone blocked. Allow it in your browser settings and open the page over https.';return}
+  const h=chirp(ctx.sampleRate), re=new Float64Array(N), im=new Float64Array(N);
+  re.set(h); fft(re,im);
+  tpl={re,im,n:h.length,e:h.reduce((s,v)=>s+v*v,0)};
+  rec=new Float32Array(ctx.sampleRate*8); len=pos=0;
+  const src=ctx.createMediaStreamSource(mic);
+  node=ctx.createScriptProcessor(4096,1,1);
+  node.onaudioprocess=e=>feed(e.inputBuffer.getChannelData(0));
+  const mute=ctx.createGain(); mute.gain.value=0;
+  src.connect(analyser); src.connect(node); node.connect(mute); mute.connect(ctx.destination);
+  $('listen').textContent='Stop listening'; $('listen').classList.add('on');
+  $('rInfo').textContent='Listening. Now press Play sound on the other phone.';
+};
+function tab(send){
+  stop(); stopListen();
+  $('send').hidden=!send; $('recv').hidden=send;
+  $('tS').classList.toggle('on',send); $('tR').classList.toggle('on',!send);
+}
+$('tS').onclick=()=>tab(true);
+$('tR').onclick=()=>tab(false);
 </script>
-<script type="module" src="js/app.js"></script>
 </body>
 </html>
