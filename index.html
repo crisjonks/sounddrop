@@ -1,89 +1,105 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f5f6f4">
-  <meta name="description" content="Transfer a small image between nearby phones using sound.">
-  <title>SoundDrop — image transfer by sound</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#3367d6">
+<script type="importmap">
+{"imports":{
+ "firebase/app":"https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js",
+ "firebase/auth":"https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js",
+ "firebase/firestore":"https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js",
+ "firebase/analytics":"https://www.gstatic.com/firebasejs/11.0.2/firebase-analytics.js"
+}}
+</script>
+<title>Alphabet Mail</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:400,500">
+<link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <div class="app-shell">
-    <header class="topbar">
-      <a class="brand" href="#top">SoundDrop</a>
-      <span class="local-badge"><span class="status-dot"></span> Local transfer</span>
-    </header>
 
-    <main id="top">
-      <section class="intro">
-        <h1>Image transfer by sound</h1>
-        <p>Use two nearby phones. One plays a short sequence of tones; the other rebuilds the picture.</p>
-      </section>
+<div id="boot" class="screen">
+ <div class="hero"><h1>Alphabet Mail</h1></div>
+ <div class="card"><p id="bootMsg">Loading...</p></div>
+</div>
 
-      <section class="transfer-panel" aria-label="Image transfer">
-        <div class="mode-switch" role="tablist" aria-label="Choose transfer mode">
-          <button class="mode-tab active" id="sendTab" type="button" role="tab" aria-selected="true" aria-controls="sendPane">Send</button>
-          <button class="mode-tab" id="receiveTab" type="button" role="tab" aria-selected="false" aria-controls="receivePane">Receive</button>
-        </div>
+<section id="setup" class="screen" hidden>
+ <div class="hero"><h1>Alphabet Mail</h1></div>
+ <div class="card"><p>Add your Firebase config to <b>js/firebase-config.js</b>, then reload.</p></div>
+</section>
 
-        <div class="pane active" id="sendPane" role="tabpanel" aria-labelledby="sendTab">
-          <div class="pane-heading"><h2>Send an image</h2></div>
-          <p class="pane-instructions">Choose an image, then start listening on the other phone before you play it.</p>
-          <label class="dropzone" id="dropzone" for="imageInput">
-            <input id="imageInput" type="file" accept="image/*">
-            <span class="drop-art" aria-hidden="true">＋</span>
-            <span class="drop-title" id="dropTitle">Choose an image</span>
-            <span class="drop-subtitle" id="dropSubtitle">Tap to browse your photos</span>
-            <span class="choose-button" id="chooseButton">Browse</span>
-          </label>
+<section id="auth" class="screen" hidden>
+ <div class="hero"><h1>Alphabet Mail</h1></div>
+ <div class="card">
+  <div class="tabs"><button class="tab on" id="tIn">Sign in</button><button class="tab" id="tUp">Sign up</button></div>
+  <form id="inForm">
+   <label class="field"><span>Email</span><input id="siId" placeholder="name@alphabet.mail" autocomplete="username" autocapitalize="off" required></label>
+   <label class="field"><span>Password</span><input id="siPw" type="password" autocomplete="current-password" required></label>
+   <p class="err" id="inErr"></p>
+   <div class="btns"><button class="btn raised">Sign in</button></div>
+  </form>
+  <form id="upForm" hidden>
+   <p class="hint">Pick your Alphabet Mail email</p>
+   <label class="field"><span>Email</span><div class="addr"><input id="suId" pattern="[a-z0-9._]{3,24}" title="3 to 24 lowercase letters, numbers, dots or underscores" autocapitalize="off" required><em>@alphabet.mail</em></div></label>
+   <label class="field"><span>Name</span><input id="suName" maxlength="40"></label>
+   <label class="field"><span>Password</span><input id="suPw" type="password" minlength="6" autocomplete="new-password" required></label>
+   <p class="err" id="upErr"></p>
+   <div class="btns"><button class="btn raised">Create account</button></div>
+  </form>
+ </div>
+</section>
 
-          <div class="selected-image hidden" id="selectedImage">
-            <img id="imagePreview" alt="Selected image preview">
-            <div class="selected-info"><span class="selected-name" id="selectedName"></span><span class="selected-meta" id="selectedMeta"></span></div>
-            <button class="icon-button" id="removeImage" type="button" aria-label="Remove selected image">×</button>
-          </div>
+<div id="app" hidden>
+ <div id="scrim"></div>
+ <aside id="drawer"></aside>
+ <header class="bar" id="bar"></header>
+ <main id="main"></main>
+ <button class="fab" id="fab" aria-label="Action"></button>
+</div>
 
-          <div class="quality-row">
-            <label for="qualitySelect">Image size</label>
-            <select id="qualitySelect">
-              <option value="quick" selected>Small — fastest</option>
-              <option value="balanced">Medium</option>
-              <option value="clear">Large — slower</option>
-            </select>
-          </div>
-          <p class="privacy-note">The image is resized on this phone and is not uploaded.</p>
-          <button class="primary-button" id="sendButton" type="button" disabled><span>Play image sound</span></button>
-          <button class="text-button hidden" id="cancelSend" type="button">Stop transfer</button>
+<section id="compose" hidden>
+ <header class="bar static">
+  <button class="ib" id="cBack" aria-label="Save and close"></button><h1>New message</h1>
+  <button class="ib" id="cDel" aria-label="Discard"></button><button class="ib" id="cSend" aria-label="Send"></button>
+ </header>
+ <div class="cbody">
+  <div class="crow"><label for="to">To</label><input id="to" autocomplete="off" autocapitalize="off" placeholder="name@alphabet.mail"></div>
+  <div class="crow"><input id="sub" placeholder="Subject"></div>
+  <textarea id="body" placeholder="Compose email"></textarea>
+ </div>
+</section>
 
-          <div class="transfer-state hidden" id="sendState" aria-live="polite">
-            <div class="state-top"><span class="state-title" id="sendStateTitle">Preparing sound…</span><span class="state-time" id="sendStateTime"></span></div>
-            <div class="progress-track"><div class="progress-fill" id="sendProgress"></div></div>
-            <div class="state-foot"><span id="sendStateDetail"></span><span id="sendPercent">0%</span></div>
-          </div>
-        </div>
-
-        <div class="pane" id="receivePane" role="tabpanel" aria-labelledby="receiveTab" hidden>
-          <div class="pane-heading"><h2>Receive an image</h2></div>
-          <p class="pane-instructions">Tap listen first. It keeps listening until you finish, so you can wait before starting the sender.</p>
-          <div class="listen-meter" id="listenMeter"><span class="meter-dot"></span><span id="listenStatus">Ready</span><span class="listen-clock" id="listenClock"></span></div>
-          <button class="primary-button receive-button" id="receiveButton" type="button"><span>Start listening</span></button>
-          <div class="receive-result hidden" id="receiveResult" aria-live="polite">
-            <div class="result-image-wrap"><img id="receivedImage" alt="Image received through sound"></div>
-            <div class="result-copy"><span class="result-kicker">RECEIVED</span><strong id="resultTitle">Image rebuilt</strong><span id="resultDetail"></span></div>
-            <a class="download-button" id="downloadImage" download="sounddrop-image.jpg">Save image</a>
-          </div>
-          <div class="error-message hidden" id="receiveError" role="alert"></div>
-          <p class="privacy-note receive-privacy">Microphone audio stays on this phone and is discarded after decoding.</p>
-        </div>
-
-        <div class="panel-foot"><span>For best results: quiet room, sender volume up, phones 10–20 cm apart with the speaker facing the mic.</span></div>
-      </section>
-    </main>
-
-    <footer>SoundDrop · No account or upload required</footer>
+<section id="settings" hidden>
+ <header class="bar static"><button class="ib" id="sBack" aria-label="Back"></button><h1>Account</h1></header>
+ <div class="sbody">
+  <div class="sav"><div class="av" id="sAv"></div><div><label class="btn" for="sFile">Change photo</label><input id="sFile" type="file" accept="image/*" hidden><button class="btn" id="sRm">Remove</button></div></div>
+  <div class="scard">
+   <label class="field"><span>Name</span><input id="sName" maxlength="40"></label>
+   <div class="btns"><button class="btn" id="sSaveName">Save name</button></div>
   </div>
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js"></script>
+  <div class="scard">
+   <label class="field"><span>Email</span><div class="addr"><input id="sAddr" autocapitalize="off"><em>@alphabet.mail</em></div></label>
+   <p class="hint">Your old email keeps receiving mail after you change it.</p>
+   <div class="btns"><button class="btn" id="sSaveAddr">Save email</button></div>
+  </div>
+  <div class="scard">
+   <label class="field"><span>Current password</span><input id="sCur" type="password" autocomplete="current-password"></label>
+   <label class="field"><span>New password</span><input id="sNew" type="password" autocomplete="new-password"></label>
+   <div class="btns"><button class="btn" id="sSavePw">Change password</button></div>
+  </div>
+  <button class="btn out" id="sOut">Sign out</button>
+ </div>
+</section>
+
+<div id="dialog" hidden><div class="dlg"><p id="dText"></p><div class="btns"><button class="btn" id="dNo">Cancel</button><button class="btn" id="dYes"></button></div></div></div>
+<div id="snack" hidden></div>
+<script>
+ if(location.protocol==="file:"){
+  document.getElementById("bootMsg").innerHTML="This app can't run when opened as a file. Publish it to GitHub Pages, or run <b>npx serve</b> in this folder and open the link it prints.";
+ }else{
+  setTimeout(function(){var b=document.getElementById("boot");if(b)document.getElementById("bootMsg").textContent="The app didn't start. Press F12 and check the Console for the error."},5000);
+ }
+</script>
+<script type="module" src="js/app.js"></script>
 </body>
 </html>
